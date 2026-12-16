@@ -22,7 +22,7 @@ from skimage import data
 from skimage.morphology import reconstruction as reconstruction_cpu
 
 from cucim.skimage.exposure import rescale_intensity
-from cucim.skimage.morphology import reconstruction
+from cucim.skimage.morphology import grayreconstruct, reconstruction
 
 
 @pytest.mark.parametrize("reconstruct_on_cpu", [False, True])
@@ -390,3 +390,35 @@ def test_reconstruction_float_inputs(reconstruct_on_cpu):
         reconstruct_on_cpu=reconstruct_on_cpu,
     )
     cp.testing.assert_allclose(background, background_cpu)
+
+
+@pytest.mark.parametrize("method", ["dilation", "erosion"])
+def test_gpu_reconstruction_converges_with_nan(method, monkeypatch):
+    """A NaN pixel compares unequal to itself and must not block convergence."""
+    calls = 0
+
+    def counted(func):
+        def wrapper(*args, **kwargs):
+            nonlocal calls
+            calls += 1
+            return func(*args, **kwargs)
+
+        return wrapper
+
+    ndi = grayreconstruct.ndi
+    for name in ("maximum_filter", "minimum_filter"):
+        monkeypatch.setattr(ndi, name, counted(getattr(ndi, name)))
+
+    start, limit = (0.0, 1.0) if method == "dilation" else (1.0, 0.0)
+    seed = cp.full((16, 16), start)
+    seed[1, 1] = 0.5
+    mask = cp.full((16, 16), limit)
+    seed[8, 8] = mask[8, 8] = cp.nan
+
+    result = reconstruction(seed, mask, method=method, reconstruct_on_cpu=False)
+
+    expected = cp.full((16, 16), 0.5)
+    expected[8, 8] = cp.nan
+    cp.testing.assert_array_equal(result, expected)
+    # Without convergence, the loop runs until max_iter (1000 for this shape).
+    assert calls < 100
