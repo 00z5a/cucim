@@ -342,7 +342,11 @@ def _reconstruction_gpu(seed, mask, method, footprint, offset):
             candidate = ndi.minimum_filter(current, **filter_kwargs)
             cp.maximum(candidate, mask_work, out=candidate)
 
-        if cp.array_equal(candidate, current, equal_nan=True):
+        changed = candidate != current
+        if np.issubdtype(work_dtype, np.floating):
+            # NaN != NaN, but a pixel that stays NaN has converged
+            changed &= ~(cp.isnan(candidate) & cp.isnan(current))
+        if not changed.any():
             break
 
         current = candidate
