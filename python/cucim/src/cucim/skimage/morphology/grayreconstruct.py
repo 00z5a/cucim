@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2003-2009 Massachusetts Institute of Technology
 # SPDX-FileCopyrightText: Copyright (c) 2009-2011 Broad Institute
 # SPDX-FileCopyrightText: 2003 Lee Kamentsky
-# SPDX-FileCopyrightText: Copyright (c) 2022-2026, NVIDIA CORPORATION. All rights reserved.
+# SPDX-FileCopyrightText: Copyright (c) 2022-2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0 AND (GPL-2.0-only OR BSD-3-Clause)
 
 """
@@ -342,7 +342,7 @@ def _reconstruction_gpu(seed, mask, method, footprint, offset):
             candidate = ndi.minimum_filter(current, **filter_kwargs)
             cp.maximum(candidate, mask_work, out=candidate)
 
-        if not (candidate != current).any():
+        if cp.array_equal(candidate, current, equal_nan=True):
             break
 
         current = candidate
